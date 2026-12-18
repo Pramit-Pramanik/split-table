@@ -39,7 +39,18 @@ async function readBill(response: Response): Promise<SavedBill> {
   return data;
 }
 
+type Theme = 'light' | 'dark';
+const themeKey = 'split-table-theme';
+
 function App() {
+  const [theme, setTheme] = useState<Theme>(() => {
+    try { return localStorage.getItem(themeKey) === 'dark' ? 'dark' : 'light'; }
+    catch { return 'light'; }
+  });
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem(themeKey, theme); } catch { /* Preview still works without saved preferences. */ }
+  }, [theme]);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
   const [version, setVersion] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -243,7 +254,10 @@ function App() {
   return <>
     <header className="shell mast">
       <a className="brand" href="./"><svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M6 3h16v22l-4-3-4 3-4-3-4 3V3Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/><path d="M10 9h8m-8 5h8m-8 4h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>Split Table</a>
-      <span className="edition">INR</span>
+      <div className="appearance" role="group" aria-label="Color theme">
+        <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')}>Light</button>
+        <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')}>Dark</button>
+      </div>
     </header>
     <main className="shell">
       <section className="hero" aria-labelledby="title">
@@ -280,8 +294,8 @@ function App() {
               <div><label htmlFor="amount">Total amount (INR)</label><input id="amount" required inputMode="decimal" placeholder="0.00" maxLength={17} autoComplete="off" value={amount} disabled={inactive} onChange={event => setAmount(event.target.value)}/></div>
               <fieldset disabled={inactive}><legend>Paid by</legend>
                 <div className="payer-mode">
-                  <label><input type="radio" name="payer-mode" checked={mode === 'one'} onChange={() => selectMode('one')}/> One person</label>
-                  <label><input type="radio" name="payer-mode" checked={mode === 'multiple'} disabled={people.length < 2} onChange={() => selectMode('multiple')}/> Multiple people</label>
+                  <label><input type="radio" name="payer-mode" checked={mode === 'one'} onChange={() => selectMode('one')}/><span>One person</span></label>
+                  <label><input type="radio" name="payer-mode" checked={mode === 'multiple'} disabled={people.length < 2} onChange={() => selectMode('multiple')}/><span>Multiple people</span></label>
                 </div>
                 {mode === 'one' ? <div className="payer-single"><label htmlFor="payer">Choose who paid</label><select id="payer" required disabled={!people.length} value={payer} onChange={event => setPayer(event.target.value)}>{!people.length && <option value="">Add someone first</option>}{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></div> :
                   <div className="payer-rows">
@@ -314,9 +328,9 @@ function App() {
             <details><summary>Show everyone’s balance</summary><ul className="lines" aria-label="Balances">{balances.length ? balances.map(b => <li key={b.id}><span>{nameOf(b.id)}</span><strong>{b.cents > 0 ? 'Gets ' + money(b.cents) : b.cents < 0 ? 'Owes ' + money(-b.cents) : 'Settled'}</strong></li>) : <li className="muted">No one added yet.</li>}</ul></details>
           </section>
           <section className="panel" aria-labelledby="ledger-title"><h2 id="ledger-title">Items on the bill</h2>
-            <ul className="lines" aria-label="Expenses">{expenses.length ? expenses.map((expense, i) => <li key={i}><div>{expense.label || 'Unnamed expense'}<small>{expense.contributions
+            <ul className="lines" aria-label="Expenses">{expenses.length ? expenses.map((expense, i) => <li className="ledger-row" key={i}><span className="ledger-title">{expense.label || 'Unnamed expense'}</span><small className="ledger-detail">{expense.contributions
               ? 'Paid by ' + expense.contributions.map(row => nameOf(row.payer) + ': ' + money(toPaise(row.amount))).join('; ')
-              : nameOf(expense.payer) + ' paid'}{' \u00B7 Shared by '}{expense.participants.map(nameOf).join(', ')}</small></div><div className="ledger-side"><strong>{money(toPaise(expense.amount))}</strong><button type="button" className="remove" disabled={inactive} aria-label={'Remove expense: ' + (expense.label || 'Unnamed expense')} onClick={() => edit({ ...draft, expenses: expenses.filter((_, index) => index !== i) }, 'Removed ' + (expense.label || 'expense') + '.')}>Remove</button></div></li>) : <li className="muted">No expenses yet.</li>}</ul>
+              : nameOf(expense.payer) + ' paid'}{' \u00B7 Shared by '}{expense.participants.map(nameOf).join(', ')}</small><div className="ledger-side"><strong>{money(toPaise(expense.amount))}</strong><button type="button" className="remove" disabled={inactive} aria-label={'Remove expense: ' + (expense.label || 'Unnamed expense')} onClick={() => edit({ ...draft, expenses: expenses.filter((_, index) => index !== i) }, 'Removed ' + (expense.label || 'expense') + '.')}>Remove</button></div></li>) : <li className="muted">No expenses yet.</li>}</ul>
           </section>
         </div>
       </div>
