@@ -7,7 +7,7 @@ A group dinner has one bill, but not everyone ordered the same things. Split Tab
 Three people share a ₹720 pizza and ₹90 delivery. Two of them also share ₹150 of milkshakes. Asha skipped the milkshakes, so her share of the bill is ₹270, not one-third of ₹960.
 
 1. Load **Try a sample bill** and look at the selected people for each expense.
-2. Change the group or add an expense. The settlement updates immediately.
+2. Add an expense and choose who paid. Use **Multiple payers** if people contributed to the same item; the amounts must add up to the total. Choose who shares the cost separately.
 3. Choose **Save** to persist the bill. Reload to check persistence.
 
 ## Run it

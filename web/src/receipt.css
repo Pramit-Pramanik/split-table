@@ -24,3 +24,15 @@ h2 { font-size: clamp(1.45rem, 3vw, 1.8rem); }
   .hero .receipt { right: -4%; bottom: 10%; transform: none; width: 43%; opacity: .36; }
   .hero p:last-child { max-width: 24ch; }
 }
+
+/* Keep payments and the split audience visually separate. */
+.payer-mode{display:flex;flex-wrap:wrap;gap:.45rem}
+.payer-mode label{display:flex;align-items:center;gap:.35rem;min-height:44px;margin:0;padding:.25rem .55rem;background:var(--paper);border-radius:.45rem}
+.payer-mode input{accent-color:var(--green)}
+.payer-mode input:disabled{opacity:.52}
+.payer-single,.payer-rows{margin-top:.55rem}
+.payer-rows{display:grid;gap:.6rem}
+.payer-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:.45rem;align-items:end}
+.payer-remove,.payer-add{font-size:.8rem}
+.payer-add{justify-self:start}
+@media(max-width:365px){.payer-row{grid-template-columns:repeat(2,minmax(0,1fr))}.payer-remove{justify-self:start}}

@@ -5,6 +5,7 @@ import { settle, toPaise } from '../../shared/split';
 import './receipt.css';
 
 import type { Expense, Person } from '../../shared/split';
+type Contribution = { payer: string; amount: string };
 type Draft = { people: Person[]; expenses: Expense[] };
 type SavedBill = Draft & { version: number };
 
@@ -21,6 +22,11 @@ const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: '
 function money(paise: number | bigint) {
   const exact = BigInt(paise), absolute = exact < 0n ? -exact : exact;
   return (exact < 0n ? '−' : '') + currency.format(absolute / 100n) + '.' + String(absolute % 100n).padStart(2, '0');
+}
+
+function validPaise(amount: string): bigint | null {
+  try { return BigInt(toPaise(amount.trim())); }
+  catch { return null; }
 }
 
 async function readBill(response: Response): Promise<SavedBill> {
@@ -47,12 +53,44 @@ function App() {
   const [label, setLabel] = useState('');
   const [amount, setAmount] = useState('');
   const [payer, setPayer] = useState('');
+  const [mode, setMode] = useState<'one' | 'multiple'>('one');
+  const [contributions, setContributions] = useState<Contribution[]>([]);
   const [picked, setPicked] = useState<string[]>([]);
   const { people, expenses } = draft;
   const { balances, transfers } = settle(people, expenses);
   const nameOf = (id: string) => people.find(person => person.id === id)?.name ?? id;
   const total = expenses.reduce((sum, expense) => sum + BigInt(toPaise(expense.amount)), 0n);
   const inactive = busy || version === null;
+  const goal = validPaise(amount);
+  const contributionAmounts = contributions.map(row => validPaise(row.amount));
+  const paid = contributionAmounts.reduce<bigint>((sum, value) => sum + (value ?? 0n), 0n);
+  const difference = goal === null ? null : goal - paid;
+
+  function selectMode(next: 'one' | 'multiple') {
+    setMode(next);
+    setExpenseError('');
+    if (next === 'multiple' && !contributions.length) {
+      const first = payer || people[0]?.id || '';
+      setContributions([
+        { payer: first, amount: '' },
+        { payer: people.find(person => person.id !== first)?.id || '', amount: '' },
+      ]);
+    }
+  }
+
+  function updateContribution(index: number, patch: Partial<Contribution>) {
+    setContributions(previous => previous.map((row, i) => i === index ? { ...row, ...patch } : row));
+  }
+
+  function addContribution() {
+    const next = people.find(person => !contributions.some(row => row.payer === person.id));
+    if (next) setContributions(previous => [...previous, { payer: next.id, amount: '' }]);
+  }
+
+  function resetPayment() {
+    setMode('one');
+    setContributions([]);
+  }
 
   function applySaved(saved: SavedBill) {
     setDraft({ people: saved.people, expenses: saved.expenses });
@@ -60,6 +98,7 @@ function App() {
     setDirty(false);
     setConflict(false);
     setPayer(saved.people[0]?.id ?? '');
+    resetPayment();
     setPicked(saved.people.map(person => person.id));
   }
 
@@ -150,24 +189,48 @@ function App() {
 
   function addExpense(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!label.trim() || !payer || !picked.length) {
-      setExpenseError(!label.trim() ? 'Enter an expense name.' : !payer ? 'Choose who paid.' : 'Choose at least one person to share the expense.');
+    if (!label.trim() || !picked.length || (mode === 'one' && !payer)) {
+      setExpenseError(!label.trim() ? 'Enter an expense name.' : !picked.length ? 'Choose at least one person to share the expense.' : 'Choose who paid.');
       return;
     }
-    const expense = { label: label.trim(), amount: amount.trim(), payer, participants: [...picked] };
+    if (goal === null) {
+      setExpenseError('Enter a positive expense total with up to two decimal places.');
+      return;
+    }
+    if (mode === 'multiple') {
+      if (contributions.length < 2 || new Set(contributions.map(row => row.payer)).size !== contributions.length ||
+          contributions.some(row => !people.some(person => person.id === row.payer))) {
+        setExpenseError('Choose at least two different people who paid.');
+        return;
+      }
+      if (contributionAmounts.some(value => value === null)) {
+        setExpenseError('Enter a positive amount with up to two decimal places for each payer.');
+        return;
+      }
+      if (difference !== 0n) {
+        setExpenseError('The contributions must add up to the expense total.');
+        return;
+      }
+    }
+    const fields = { label: label.trim(), amount: amount.trim(), participants: [...picked] };
+    const expense: Expense = mode === 'one'
+      ? { ...fields, payer }
+      : { ...fields, contributions: contributions.map(row => ({ payer: row.payer, amount: row.amount.trim() })) };
     const next = { ...draft, expenses: [...expenses, expense] };
-    try { toPaise(expense.amount); settle(next.people, next.expenses); }
-    catch { setExpenseError('Enter a positive amount with up to two decimal places and check the selected people.');return; }
+    try { settle(next.people, next.expenses); }
+    catch { setExpenseError('This expense could not be split. Check the amounts and selected people.');return; }
     edit(next, 'Added ' + expense.label + '.');
     setLabel('');
     setAmount('');
     setExpenseError('');
     setPicked(people.map(person => person.id));
+    resetPayment();
   }
 
   function replaceDraft(next: Draft, note: string) {
     if ((people.length || expenses.length) && !window.confirm('Replace this draft? The saved table won’t change unless you save.')) return;
     setPayer(next.people[0]?.id ?? '');
+    resetPayment();
     setPicked(next.people.map(person => person.id));
     setName('');
     setLabel('');
@@ -214,8 +277,26 @@ function App() {
             <h2 id="expense-title">Add an expense</h2>
             <form className="expense-form" onSubmit={addExpense}>
               <div><label htmlFor="label">Expense name</label><input id="label" required maxLength={80} placeholder="e.g. Dinner" autoComplete="off" value={label} disabled={inactive} onChange={event => setLabel(event.target.value)}/></div>
-              <div className="expense-fields"><div><label htmlFor="amount">Amount (₹)</label><input id="amount" required inputMode="decimal" placeholder="0.00" maxLength={17} autoComplete="off" value={amount} disabled={inactive} onChange={event => setAmount(event.target.value)}/></div>
-                <div><label htmlFor="payer">Paid by</label><select id="payer" required disabled={inactive || !people.length} value={payer} onChange={event => setPayer(event.target.value)}>{!people.length && <option value="">Add someone first</option>}{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></div></div>
+              <div><label htmlFor="amount">Total amount (INR)</label><input id="amount" required inputMode="decimal" placeholder="0.00" maxLength={17} autoComplete="off" value={amount} disabled={inactive} onChange={event => setAmount(event.target.value)}/></div>
+              <fieldset disabled={inactive}><legend>Paid by</legend>
+                <div className="payer-mode">
+                  <label><input type="radio" name="payer-mode" checked={mode === 'one'} onChange={() => selectMode('one')}/> One person</label>
+                  <label><input type="radio" name="payer-mode" checked={mode === 'multiple'} disabled={people.length < 2} onChange={() => selectMode('multiple')}/> Multiple people</label>
+                </div>
+                {mode === 'one' ? <div className="payer-single"><label htmlFor="payer">Choose who paid</label><select id="payer" required disabled={!people.length} value={payer} onChange={event => setPayer(event.target.value)}>{!people.length && <option value="">Add someone first</option>}{people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></div> :
+                  <div className="payer-rows">
+                    <p className="muted">Enter what each person paid. Choose who shares the cost separately below.</p>
+                    {contributions.map((row, index) => <div className="payer-row" key={index}>
+                      <div><label htmlFor={'contributor-' + index}>Payer {index + 1}</label><select id={'contributor-' + index} value={row.payer} required onChange={event => updateContribution(index, { payer: event.target.value })}>{people.map(person => <option key={person.id} value={person.id} disabled={person.id !== row.payer && contributions.some(other => other.payer === person.id)}>{person.name}</option>)}</select></div>
+                      <div><label htmlFor={'contribution-' + index}>Paid (INR)</label><input id={'contribution-' + index} value={row.amount} required inputMode="decimal" placeholder="0.00" maxLength={17} autoComplete="off" onChange={event => updateContribution(index, { amount: event.target.value })}/></div>
+                      {contributions.length > 2 && <button type="button" className="secondary payer-remove" aria-label={'Remove payer ' + (index + 1)} onClick={() => setContributions(previous => previous.filter((_, i) => i !== index))}>Remove</button>}
+                    </div>)}
+                    <button type="button" className="secondary payer-add" disabled={contributions.length >= people.length} onClick={addContribution}>Add another payer</button>
+                    <p className={difference !== null && difference < 0n ? 'error' : 'muted'} role="status">
+                      {difference === null ? 'Enter the expense total to check the contributions.' : difference < 0n ? money(-difference) + ' over the expense total.' : difference > 0n ? money(difference) + ' left to assign.' : 'Contributions match the expense total.'}
+                    </p>
+                  </div>}
+              </fieldset>
               <fieldset disabled={inactive}><legend>Split equally among</legend><div className="participants">{people.length ? people.map(person => <label key={person.id}><input type="checkbox" checked={picked.includes(person.id)} onChange={event => {
                 const checked = event.target.checked;
                 setPicked(previous => checked ? [...previous, person.id] : previous.filter(id => id !== person.id));
@@ -233,7 +314,9 @@ function App() {
             <details><summary>Show everyone’s balance</summary><ul className="lines" aria-label="Balances">{balances.length ? balances.map(b => <li key={b.id}><span>{nameOf(b.id)}</span><strong>{b.cents > 0 ? 'Gets ' + money(b.cents) : b.cents < 0 ? 'Owes ' + money(-b.cents) : 'Settled'}</strong></li>) : <li className="muted">No one added yet.</li>}</ul></details>
           </section>
           <section className="panel" aria-labelledby="ledger-title"><h2 id="ledger-title">Items on the bill</h2>
-            <ul className="lines" aria-label="Expenses">{expenses.length ? expenses.map((expense, i) => <li key={i}><div>{expense.label || 'Unnamed expense'}<small>{nameOf(expense.payer)} paid · Shared by {expense.participants.map(nameOf).join(', ')}</small></div><div className="ledger-side"><strong>{money(toPaise(expense.amount))}</strong><button type="button" className="remove" disabled={inactive} aria-label={'Remove expense: ' + (expense.label || 'Unnamed expense')} onClick={() => edit({ ...draft, expenses: expenses.filter((_, index) => index !== i) }, 'Removed ' + (expense.label || 'expense') + '.')}>Remove</button></div></li>) : <li className="muted">No expenses yet.</li>}</ul>
+            <ul className="lines" aria-label="Expenses">{expenses.length ? expenses.map((expense, i) => <li key={i}><div>{expense.label || 'Unnamed expense'}<small>{expense.contributions
+              ? 'Paid by ' + expense.contributions.map(row => nameOf(row.payer) + ': ' + money(toPaise(row.amount))).join('; ')
+              : nameOf(expense.payer) + ' paid'}{' \u00B7 Shared by '}{expense.participants.map(nameOf).join(', ')}</small></div><div className="ledger-side"><strong>{money(toPaise(expense.amount))}</strong><button type="button" className="remove" disabled={inactive} aria-label={'Remove expense: ' + (expense.label || 'Unnamed expense')} onClick={() => edit({ ...draft, expenses: expenses.filter((_, index) => index !== i) }, 'Removed ' + (expense.label || 'expense') + '.')}>Remove</button></div></li>) : <li className="muted">No expenses yet.</li>}</ul>
           </section>
         </div>
       </div>
