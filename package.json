@@ -12,7 +12,8 @@
     "build": "tsc -p tsconfig.web.json --noEmit && vite build --config vite.config.ts && tsc -p tsconfig.api.json",
     "start": "node dist/api/server.js",
     "test": "tsx --test shared/split.test.ts api/integration.test.ts",
-    "test:mysql": "tsx --test api/integration.test.ts"
+    "test:mysql": "tsx --test api/integration.test.ts",
+    "build:demo": "tsc -p tsconfig.web.json --noEmit && vite build --config vite.config.ts --mode public-demo --base ./ --outDir ../dist/public-demo --emptyOutDir"
   },
   "dependencies": {
     "@fastify/static": "^8.0.0",

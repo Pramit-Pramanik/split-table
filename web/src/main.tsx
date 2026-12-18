@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import { StrictMode, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,6 +9,26 @@ import type { Expense, Person } from '../../shared/split';
 type Contribution = { payer: string; amount: string };
 type Draft = { people: Person[]; expenses: Expense[] };
 type SavedBill = Draft & { version: number };
+
+const publicDemo = import.meta.env.MODE === 'public-demo';
+const demoKey = 'split-table-public-demo-bill-v1';
+
+function loadDemoBill(): SavedBill {
+  const saved = localStorage.getItem(demoKey);
+  if (!saved) return { people: [], expenses: [], version: 0 };
+  const candidate = JSON.parse(saved) as SavedBill;
+  if (!Number.isSafeInteger(candidate.version) || candidate.version < 0) throw new Error('Invalid saved bill.');
+  settle(candidate.people, candidate.expenses);
+  return candidate;
+}
+
+function saveDemoBill(bill: SavedBill): Response {
+  if (loadDemoBill().version !== bill.version) return new Response(null, {status: 409});
+  settle(bill.people, bill.expenses);
+  const saved = { ...bill, version: bill.version + 1 };
+  localStorage.setItem(demoKey, JSON.stringify(saved));
+  return Response.json(saved);
+}
 
 const emptyDraft: Draft = { people: [], expenses: [] };
 const example: Draft = {
@@ -117,13 +138,12 @@ function App() {
     setBusy(true);
     setServerError('');
     try {
-      const response = await fetch('/api/bill', { signal, cache: 'no-store' });
-      const saved = await readBill(response);
+      const saved = import.meta.env.MODE === "public-demo" ? loadDemoBill() : await readBill(await fetch('/api/bill', { signal, cache: 'no-store' }));
       if (signal?.aborted) return;
       applySaved(saved);
       setMessage('Table loaded.');
     } catch {
-      if (!signal?.aborted) setServerError('Could not load the saved table. Try again when the server is available.');
+      if (!signal?.aborted) setServerError(publicDemo ? 'Could not read your saved bill in this browser.' : 'Could not load the saved table. Try again when the server is available.');
     } finally {
       if (!signal?.aborted) setBusy(false);
     }
@@ -157,7 +177,7 @@ function App() {
     setBusy(true);
     setServerError('');
     try {
-      const response = await fetch('/api/bill', {
+      const response = import.meta.env.MODE === "public-demo" ? saveDemoBill({ ...draft, version }) : await fetch('/api/bill', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...draft, version }),
@@ -168,7 +188,7 @@ function App() {
         return;
       }
       if (!response.ok) {
-        setServerError('The server could not confirm the save. Your edits are still here.');
+        setServerError(publicDemo ? 'This browser could not save the bill. Your edits are still here.' : 'The server could not confirm the save. Your edits are still here.');
         return;
       }
       const saved = await readBill(response);
@@ -267,7 +287,7 @@ function App() {
           <path d="m48 59 5 13 13 5-13 5-5 13-5-13-13-5 13-5 5-13Zm206 85 4 10 10 4-10 4-4 10-4-10-10-4 10-4 4-10Z" fill="#442a21"/>
         </svg>
       </section>
-      <p className="privacy">Select Save table to keep your changes.</p>
+      <p className="privacy">{publicDemo ? "Public demo: Save table keeps your bill only in this browser." : "Select Save table to keep your changes."}</p>
       <div className="utility">
         <button type="button" onClick={() => void save()} disabled={inactive || !dirty || conflict}>{busy && version !== null ? 'Working…' : 'Save table'}</button>
         <button type="button" className="secondary" disabled={inactive} onClick={() => replaceDraft(example, 'Sample bill loaded.')}>Try a sample bill</button>

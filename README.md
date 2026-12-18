@@ -10,6 +10,10 @@ Three people share a ₹720 pizza and ₹90 delivery. Two of them also share ₹
 2. Add an expense and choose who paid. Use **Multiple payers** if people contributed to the same item; the amounts must add up to the total. Choose who shares the cost separately.
 3. Choose **Save** to persist the bill. Reload to check persistence.
 
+## Public demo build
+
+Run `npm run build:demo` to build a static preview into `dist/public-demo`. It saves bills in the visitor’s browser, without making API requests or using the private database. Serve that folder over HTTPS to share the demo.
+
 ## Run it
 
 **With Docker and Compose**: run `docker compose up --build`, then open http://127.0.0.1:3001. Compose starts an isolated development database and binds the app to localhost. Its example credentials are not for deployment.
