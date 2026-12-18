@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: split-table
+spec:
+  type: ClusterIP
+  selector:
+    app: split-table
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

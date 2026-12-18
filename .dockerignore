@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+k8s
+*.md
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+coverage
+dist
+compose.yaml
+.runtime
+**/.npmrc

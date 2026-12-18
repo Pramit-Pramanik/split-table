@@ -1,0 +1,80 @@
+name: Test and publish container
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: split_table_test
+          MYSQL_USER: split_table
+          MYSQL_PASSWORD: ci_app_only
+          MYSQL_ROOT_PASSWORD: ci_root_only
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysql -h 127.0.0.1 -usplit_table -pci_app_only split_table_test -e 'SELECT 1'"
+          --health-interval=5s
+          --health-timeout=4s
+          --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:mysql
+        env:
+          MYSQL_TEST_URL: mysql://split_table:ci_app_only@127.0.0.1:${{ job.services.mysql.ports[3306] }}/split_table_test
+      - run: npm run build
+      - run: kubectl kustomize k8s > /tmp/split-table-manifests.yaml
+      - name: Build and smoke-test the app container against MySQL
+        shell: bash
+        env:
+          MYSQL_URL: mysql://split_table:ci_app_only@127.0.0.1:${{ job.services.mysql.ports[3306] }}/split_table_test
+        run: |
+          set -euo pipefail
+          docker build -t split-table:ci .
+          docker run -d --name split-table-ci --read-only --network host --env MYSQL_URL --env API_PORT=13001 --env API_HOST=127.0.0.1 split-table:ci
+          trap 'docker rm -f split-table-ci >/dev/null' EXIT
+          if ! curl -fsS --retry 15 --retry-all-errors --retry-delay 1 http://127.0.0.1:13001/healthz; then
+            docker logs split-table-ci
+            exit 1
+          fi
+          curl -fsS http://127.0.0.1:13001/ >/dev/null
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish a versioned image to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REGISTRY_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$GITHUB_REF_NAME"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$REGISTRY_USER" --password-stdin
+          docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$image" .
+          docker push "$image"
