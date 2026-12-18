@@ -184,8 +184,11 @@ function App() {
     </header>
     <main className="shell">
       <section className="hero" aria-labelledby="title">
-        <h1 id="title">Split the bill</h1>
-        <p>Add each item, mark who shared it, and see what to pay back.</p>
+        <div><p className="kicker">The dinner bill</p><h1 id="title">Less maths.<br/>More pizza.</h1><p>Split each item with the people who shared it. Then see who pays whom.</p></div>
+        <svg viewBox="0 0 300 218" fill="none" aria-hidden="true" className="receipt">
+          <g transform="rotate(12 156 112)"><rect x="109" y="18" width="134" height="184" rx="17" fill="#ea9366"/><path d="M90 14h125v177l-15-9-16 9-15-9-16 9-16-9-16 9-16-9-15 9V14Z" fill="#fff9ee" stroke="#442a21" strokeWidth="3"/><circle cx="153" cy="62" r="25" fill="#ffcc76"/><path d="m142 62 7 7 15-17M114 112h76m-76 16h61m-61 16h76" stroke="#442a21" strokeWidth="3" strokeLinecap="round"/><path d="M115 160h36" stroke="#d67850" strokeWidth="3" strokeLinecap="round"/></g>
+          <path d="m48 59 5 13 13 5-13 5-5 13-5-13-13-5 13-5 5-13Zm206 85 4 10 10 4-10 4-4 10-4-10-10-4 10-4 4-10Z" fill="#442a21"/>
+        </svg>
       </section>
       <p className="privacy">Select Save table to keep your changes.</p>
       <div className="utility">
