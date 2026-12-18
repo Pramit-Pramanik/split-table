@@ -6,7 +6,7 @@ A group dinner has one bill, but not everyone ordered the same things. Split Tab
 
 Three people share a ₹720 pizza and ₹90 delivery. Two of them also share ₹150 of milkshakes. Asha skipped the milkshakes, so her share of the bill is ₹270, not one-third of ₹960.
 
-1. Load **Pizza example** and look at the selected people for each expense.
+1. Load **Try a sample bill** and look at the selected people for each expense.
 2. Change the group or add an expense. The settlement updates immediately.
 3. Choose **Save** to persist the bill. Reload to check persistence.
 
@@ -23,7 +23,7 @@ npm run build
 npm start
 ```
 
-Open http://127.0.0.1:3001. For development, run `npm run dev:api` and `npm run dev` in separate terminals and open http://127.0.0.1:5173. The earlier browser-only prototype is available via `node serve.mjs` at http://127.0.0.1:8080; it is separate from the MySQL version.
+Open http://127.0.0.1:3001. For development, run `npm run dev:api` and `npm run dev` in separate terminals and open http://127.0.0.1:5173. The original browser-only prototype is preserved in Git history at ce673ec.
 
 ## How it works
 
