@@ -31,16 +31,30 @@ function decode(body: unknown): Bill & {version: number} {
     return {id: item.id, name: item.name};
   });
   const expenses = rawExpenses.map((item: unknown): Expense => {
-    if (!record(item) || !boundedText(item.payer, 100) || !boundedText(item.amount, 25)
+    if (!record(item) || !boundedText(item.amount, 25)
         || !Array.isArray(item.participants) || item.participants.length > 200
         || !item.participants.every((member: unknown) => boundedText(member, 100))) {
-      throw new TypeError('Each expense needs a payer, decimal rupee amount, and participants.');
+      throw new TypeError('Each expense needs an amount and participants.');
     }
     if (item.label !== undefined && (typeof item.label !== 'string' || item.label.length > 200)) {
       throw new TypeError('Expense description must be text (200 characters max).');
     }
-    return {payer: item.payer, amount: item.amount, participants: item.participants,
+    const expense = {amount: item.amount, participants: item.participants,
       ...(item.label === undefined ? {} : {label: item.label})};
+    if ('contributions' in item) {
+      if ('payer' in item || !Array.isArray(item.contributions) || item.contributions.length > 200) {
+        throw new TypeError('Choose one payer or enter multiple contributions, not both.');
+      }
+      const contributions = item.contributions.map((contribution: unknown) => {
+        if (!record(contribution) || !boundedText(contribution.payer, 100) || !boundedText(contribution.amount, 25)) {
+          throw new TypeError('Each contribution needs a payer and a decimal rupee amount.');
+        }
+        return {payer: contribution.payer, amount: contribution.amount};
+      });
+      return {...expense, contributions};
+    }
+    if (!boundedText(item.payer, 100)) throw new TypeError('Each expense needs a payer.');
+    return {...expense, payer: item.payer};
   });
   return {people, expenses, version};
 }

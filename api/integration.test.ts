@@ -36,6 +36,17 @@ test('bill is validated, settled, persisted, and protected against stale saves',
   const updated = await app.inject({method: 'PUT', url, payload: {...payload, expenses: [], version: 1}});
   assert.equal(updated.json().version, 2);
   assert.deepEqual(updated.json().transfers, []);
+  const shared = {amount: '300.00', label: 'Groceries', participants: ['a', 'b'],
+    contributions: [{payer: 'a', amount: '200.00'}, {payer: 'b', amount: '100.00'}]};
+  const multi = {...payload, version: 2, expenses: [shared]};
+  const reject = await app.inject({method: 'PUT', url, payload: {...multi, expenses: [{...shared, amount: '301.00'}]}});
+  assert.equal(reject.statusCode, 400);
+  const rejectBoth = await app.inject({method: 'PUT', url, payload: {...multi, expenses: [{...shared, payer: 'a'}]}});
+  assert.equal(rejectBoth.statusCode, 400);
+  const split = await app.inject({method: 'PUT', url, payload: multi});
+  assert.equal(split.statusCode, 200);
+  assert.deepEqual(split.json().transfers, [{from: 'b', to: 'a', cents: 5000}]);
+  assert.deepEqual((await app.inject({url})).json().expenses, [shared]);
 });
 
 const testUrl = process.env.MYSQL_TEST_URL;
@@ -52,7 +63,11 @@ test('real MySQL: persists across connections and rejects concurrent stale write
     second = await openStore(testUrl, table);
     assert.equal((await first.get()).version, 0);
     const bill = {people: [{id: 'a', name: 'Alice'}], expenses: []};
-    const other = {people: [{id: 'b', name: 'Bob'}], expenses: []};
+    const other = {
+      people: [{id: 'a', name: 'Alice'}, {id: 'b', name: 'Bob'}],
+      expenses: [{amount: '75.00', label: 'Shared groceries', participants: ['a', 'b'],
+        contributions: [{payer: 'a', amount: '50.00'}, {payer: 'b', amount: '25.00'}]}],
+    };
     const attempts = await Promise.all([first.save(bill, 0), second.save(other, 0)]);
     assert.equal(attempts.filter(Boolean).length, 1);
     const original = await second.get();

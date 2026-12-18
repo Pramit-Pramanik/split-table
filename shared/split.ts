@@ -1,5 +1,9 @@
 export type Person = {id: string; name: string};
-export type Expense = {payer: string; amount: string; participants: string[]; label?: string};
+export type Contribution = {payer: string; amount: string};
+export type Expense = {amount: string; participants: string[]; label?: string} & (
+  | {payer: string; contributions?: never}
+  | {payer?: never; contributions: Contribution[]}
+);
 
 /** Settle shared rupee expenses using exact integer paise. */
 const MAX_PAISE = BigInt(Number.MAX_SAFE_INTEGER);
@@ -39,9 +43,11 @@ export function settle(people: Person[], expenses: Expense[]) {
   const net = people.map(() => 0n);
   const rotation = new Map<string, number>();
   for (const expense of expenses) {
-    if (!expense) throw new TypeError('Each expense needs a payer and participants.');
-    const {payer, amount, participants} = expense;
-    if (!roster.has(payer)) throw new RangeError('Expense payer is not in the group.');
+    if (!expense || typeof expense !== 'object') throw new TypeError('Each expense must be an object.');
+    const {amount, participants} = expense;
+    const single = Object.hasOwn(expense, 'payer');
+    const multiple = Object.hasOwn(expense, 'contributions');
+    if (single === multiple) throw new TypeError('Use either one payer or multiple contributors, not both.');
     if (!Array.isArray(participants) || !participants.length) {
       throw new RangeError('Each expense needs at least one participant.');
     }
@@ -55,7 +61,33 @@ export function settle(people: Person[], expenses: Expense[]) {
     const paise = BigInt(toPaise(amount));
     const portion = paise / BigInt(group.length);
     const extra = Number(paise % BigInt(group.length));
-    net[roster.get(payer)!] += paise;
+    if (single) {
+      const payer = expense.payer;
+      const index = typeof payer === 'string' ? roster.get(payer) : undefined;
+      if (index === undefined) throw new RangeError('Expense payer is not in the group.');
+      net[index] += paise;
+    } else {
+      const {contributions} = expense;
+      if (!Array.isArray(contributions) || contributions.length < 2) {
+        throw new RangeError('Multiple funding requires at least two contributors.');
+      }
+      const seen = new Set<number>();
+      let funded = 0n;
+      for (const contribution of contributions) {
+        if (!contribution || typeof contribution !== 'object') {
+          throw new TypeError('Each contribution needs a payer and an amount.');
+        }
+        const {payer, amount: paid} = contribution;
+        const index = typeof payer === 'string' ? roster.get(payer) : undefined;
+        if (index === undefined) throw new RangeError('Expense contributor is not in the group.');
+        if (seen.has(index)) throw new RangeError('Expense contributors must be unique.');
+        seen.add(index);
+        const credit = BigInt(toPaise(paid));
+        funded += credit;
+        net[index] += credit;
+      }
+      if (funded !== paise) throw new RangeError('Contributions must add up to the expense amount exactly.');
+    }
     for (const index of group) net[index] -= portion;
     if (extra) {
       const key = group.join(',');

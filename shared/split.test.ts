@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {settle, toPaise} from './split.js';
+import {settle, toPaise, type Contribution, type Expense} from './split.js';
 
 const people = ['a', 'b', 'c'].map(id => ({id, name: id.toUpperCase()}));
-const bill = (payer, amount, participants) => ({payer, amount, participants, label: 'Example'});
-function checked(expenses) {
+const bill = (payer: string, amount: unknown, participants: string[]): Expense => ({payer, amount: amount as string, participants, label: 'Example'});
+function checked(expenses: Expense[]) {
   const result = settle(people, expenses);
   const residual = Object.fromEntries(result.balances.map(({id, cents}) => [id, cents]));
   assert.equal(Object.values(residual).reduce((a, b) => a + b, 0), 0);
@@ -58,4 +58,45 @@ test('rejects invalid amounts, unknown IDs, duplicate IDs, and empty groups', ()
     assert.throws(() => settle(people, [invalid]));
   }
   assert.throws(() => settle([...people, people[0]], []));
+});
+
+const multi = (amount: string, participants: string[], contributions: Contribution[]): Expense =>
+  ({amount, participants, contributions, label: 'Shared payment'});
+
+test('contributors and split participants are independent; legacy bills can mix with multi', () => {
+  const expense = multi('12', ['b', 'c'], [{payer: 'a', amount: '7'}, {payer: 'b', amount: '5'}]);
+  assert.deepEqual(checked([expense]).balances.map(x => x.cents), [700, -100, -600]);
+  const mixed = checked([expense, bill('c', '3', ['a', 'b', 'c'])]);
+  assert.deepEqual(mixed.balances.map(x => x.cents), [600, -200, -400]);
+  assert.deepEqual(mixed.transfers, [{from: 'b', to: 'a', cents: 200}, {from: 'c', to: 'a', cents: 400}]);
+});
+
+test('multi-contributor sum and odd participant rounding use exact paise', () => {
+  const expense = multi('0.31', ['a', 'b', 'c'], [{payer: 'a', amount: '0.1'}, {payer: 'b', amount: '0.21'}]);
+  assert.deepEqual(checked([expense]).balances.map(x => x.cents), [-1, 11, -10]);
+});
+
+test('rejects invalid amounts, duplicate or unknown contributors, and under/overfunding', () => {
+  const a = {payer: 'a', amount: '0.1'};
+  const b = {payer: 'b', amount: '0.2'};
+  const invalid: Array<[string, unknown[]]> = [
+    ['0.29', [a, b]], ['0.31', [a, b]], ['0.1', [a]], ['0.3', []],
+    ['0.3', [a, {...b, payer: 'a'}]], ['0.3', [a, {...b, payer: 'x'}]],
+    ['0.3', [a, {...b, amount: '0.201'}]], ['0.1', [a, {...b, amount: '0'}]],
+    ['0.1', [a, null]], ['0.3', [a, {...b, amount: 0.2}]],
+  ];
+  for (const [amount, contributions] of invalid) {
+    assert.throws(() => settle(people, [multi(amount, ['a', 'b'], contributions as Contribution[])]));
+  }
+});
+
+test('rejects both funding formats, neither format, and a non-array contribution list', () => {
+  const base = {amount: '1', participants: ['b']};
+  const contributions = [{payer: 'a', amount: '0.5'}, {payer: 'b', amount: '0.5'}];
+  for (const invalid of [
+    {...base, payer: 'a', contributions}, base, {...base, contributions: null},
+    {...base, payer: undefined, contributions}, {...base, payer: 'a', contributions: undefined},
+  ]) {
+    assert.throws(() => settle(people, [invalid as unknown as Expense]));
+  }
 });

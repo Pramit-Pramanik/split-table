@@ -1,8 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import {createPool, type ResultSetHeader, type RowDataPacket} from 'mysql2/promise';
 
-export type Person = {id: string; name: string};
-export type Expense = {payer: string; amount: string; participants: string[]; label?: string};
+import type {Expense, Person} from '../shared/split.js';
+export type {Expense, Person} from '../shared/split.js';
 export type Bill = {people: Person[]; expenses: Expense[]};
 export type StoredBill = Bill & {version: number};
 
