@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { settle, toPaise } from '../../shared/split';
-import '../../styles.css';
+import './receipt.css';
 
 import type { Expense, Person } from '../../shared/split';
 type Draft = { people: Person[]; expenses: Expense[] };
@@ -178,29 +178,29 @@ function App() {
   }
 
   return <>
-    <header className="shell mast"><a className="brand" href="./"><span aria-hidden="true">✳</span> Split Table</a><span className="edition">The fair-share club</span></header>
+    <header className="shell mast">
+      <a className="brand" href="./"><svg viewBox="0 0 28 28" fill="none" aria-hidden="true"><path d="M6 3h16v22l-4-3-4 3-4-3-4 3V3Z" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/><path d="M10 9h8m-8 5h8m-8 4h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>Split Table</a>
+      <span className="edition">INR</span>
+    </header>
     <main className="shell">
       <section className="hero" aria-labelledby="title">
-        <div><p className="kicker">For bills with friends</p><h1 id="title">Less maths.<br/>More pizza.</h1><p>Track who paid, choose who shared each expense, and see who owes whom.</p></div>
-        <svg viewBox="0 0 300 218" fill="none" aria-hidden="true" className="receipt">
-          <g transform="rotate(12 156 112)"><rect x="109" y="18" width="134" height="184" rx="17" fill="#ea9366"/><path d="M90 14h125v177l-15-9-16 9-15-9-16 9-16-9-16 9-16-9-15 9V14Z" fill="#fff9ee" stroke="#442a21" strokeWidth="3"/><circle cx="153" cy="62" r="25" fill="#ffcc76"/><path d="m142 62 7 7 15-17M114 112h76m-76 16h61m-61 16h76" stroke="#442a21" strokeWidth="3" strokeLinecap="round"/><path d="M115 160h36" stroke="#d67850" strokeWidth="3" strokeLinecap="round"/></g>
-          <path d="m48 59 5 13 13 5-13 5-5 13-5-13-13-5 13-5 5-13Zm206 85 4 10 10 4-10 4-4 10-4-10-10-4 10-4 4-10Z" fill="#442a21"/>
-        </svg>
+        <h1 id="title">Split the bill</h1>
+        <p>Add each item, mark who shared it, and see what to pay back.</p>
       </section>
-      <p className="privacy">Changes stay in this tab until you select Save table. Use this demo only with non-sensitive data.</p>
+      <p className="privacy">Select Save table to keep your changes.</p>
       <div className="utility">
         <button type="button" onClick={() => void save()} disabled={inactive || !dirty || conflict}>{busy && version !== null ? 'Working…' : 'Save table'}</button>
-        <button type="button" className="secondary" disabled={inactive} onClick={() => replaceDraft(example, 'Pizza example loaded as an unsaved draft.')}>Load pizza example</button>
+        <button type="button" className="secondary" disabled={inactive} onClick={() => replaceDraft(example, 'Sample bill loaded.')}>Try a sample bill</button>
         <button type="button" className="secondary" disabled={inactive || (!people.length && !expenses.length)} onClick={() => replaceDraft(emptyDraft, 'Table cleared in this draft.')}>Clear table</button>
         {(version === null && !busy || conflict) && <button type="button" className="secondary" disabled={busy} onClick={() => {
           if (!dirty || window.confirm('Discard your unsaved edits and reload the saved table?')) void load();
         }}>{conflict ? 'Reload saved table' : 'Retry load'}</button>}
       </div>
-      {serverError ? <p className="error" role="alert">{serverError}</p> : <p className="privacy" role="status">{busy ? 'Contacting the server…' : dirty ? message + ' Unsaved changes.' : message}</p>}
+      {serverError ? <p className="error" role="alert">{serverError}</p> : <p className="privacy" role="status">{busy ? 'Contacting the server…' : dirty ? 'Unsaved changes. ' + message : message}</p>}
       <div className="layout">
         <div className="stack">
           <section className="panel" aria-labelledby="people-title">
-            <p className="kicker">01 / People</p><h2 id="people-title">Who’s at the table?</h2>
+            <h2 id="people-title">People</h2>
             <form className="person-form" onSubmit={addPerson}>
               <label htmlFor="person-name">Name</label><div className="inline"><input id="person-name" required maxLength={40} placeholder="e.g. Asha" autoComplete="off" value={name} disabled={inactive} onChange={event => setName(event.target.value)}/><button disabled={inactive}>Add person</button></div>
             </form>
@@ -208,7 +208,7 @@ function App() {
             {personError && <p className="error" role="alert">{personError}</p>}
           </section>
           <section className="panel" aria-labelledby="expense-title">
-            <p className="kicker">02 / Expenses</p><h2 id="expense-title">What did you pay for?</h2>
+            <h2 id="expense-title">Add an expense</h2>
             <form className="expense-form" onSubmit={addExpense}>
               <div><label htmlFor="label">Expense name</label><input id="label" required maxLength={80} placeholder="e.g. Dinner" autoComplete="off" value={label} disabled={inactive} onChange={event => setLabel(event.target.value)}/></div>
               <div className="expense-fields"><div><label htmlFor="amount">Amount (₹)</label><input id="amount" required inputMode="decimal" placeholder="0.00" maxLength={17} autoComplete="off" value={amount} disabled={inactive} onChange={event => setAmount(event.target.value)}/></div>
@@ -224,18 +224,18 @@ function App() {
         </div>
         <div className="stack">
           <section className="panel settlement" aria-labelledby="settlement-title">
-            <p className="kicker">03 / Settle up</p><h2 id="settlement-title">Who owes whom?</h2>
+            <h2 id="settlement-title">Who pays whom</h2>
             <div className="total"><span>Total spent</span><strong>{money(total)}</strong></div>
             <ul className="lines" aria-label="Suggested payments">{transfers.length ? transfers.map(t => <li key={t.from + '→' + t.to}><span>{nameOf(t.from)} pays {nameOf(t.to)}</span><strong>{money(t.cents)}</strong></li>) : <li className="muted">{expenses.length ? 'Everyone is settled.' : 'Add an expense to see suggested payments.'}</li>}</ul>
             <details><summary>Show everyone’s balance</summary><ul className="lines" aria-label="Balances">{balances.length ? balances.map(b => <li key={b.id}><span>{nameOf(b.id)}</span><strong>{b.cents > 0 ? 'Gets ' + money(b.cents) : b.cents < 0 ? 'Owes ' + money(-b.cents) : 'Settled'}</strong></li>) : <li className="muted">No one added yet.</li>}</ul></details>
           </section>
-          <section className="panel" aria-labelledby="ledger-title"><p className="kicker">04 / Ledger</p><h2 id="ledger-title">What’s on the bill?</h2>
+          <section className="panel" aria-labelledby="ledger-title"><h2 id="ledger-title">Items on the bill</h2>
             <ul className="lines" aria-label="Expenses">{expenses.length ? expenses.map((expense, i) => <li key={i}><div>{expense.label || 'Unnamed expense'}<small>{nameOf(expense.payer)} paid · Shared by {expense.participants.map(nameOf).join(', ')}</small></div><div className="ledger-side"><strong>{money(toPaise(expense.amount))}</strong><button type="button" className="remove" disabled={inactive} aria-label={'Remove expense: ' + (expense.label || 'Unnamed expense')} onClick={() => edit({ ...draft, expenses: expenses.filter((_, index) => index !== i) }, 'Removed ' + (expense.label || 'expense') + '.')}>Remove</button></div></li>) : <li className="muted">No expenses yet.</li>}</ul>
           </section>
         </div>
       </div>
     </main>
-    <footer className="shell">Split Table <span aria-hidden="true">✳</span> All amounts in Indian rupees.</footer>
+    <footer className="shell">Split Table calculates amounts. It does not send payments.</footer>
   </>;
 }
 
